@@ -116,6 +116,26 @@ resolved commit. Refresh it with:
 opencode plugin update "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
 ```
 
+If `plugin update` reports **"Plugin is not configured"** (common when the spec was added
+by hand to `opencode.json`), reinstall it explicitly:
+
+```bash
+opencode plugin remove "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
+opencode plugin add   "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
+```
+
+When upgrading across **0.14.0**, also clear the resolved package cache. OpenCode caches the
+git checkout, so a stale 0.13.x copy keeps failing with
+`Plugin package has no server, GUI, or TUI entrypoint` until it is removed:
+
+```bash
+rm -rf ~/.cache/opencode/npm/git-agent-collaboration-*
+opencode reload
+```
+
+`opencode plugin list` then shows the installed commit under `VERSION` (for example
+`8b5580f`) instead of `-`.
+
 To pin a specific version, use a branch or tag:
 
 ```json

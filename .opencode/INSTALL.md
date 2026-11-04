@@ -61,6 +61,21 @@ skills are available to the agent by name.
 opencode plugin update "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
 ```
 
+If that reports **"Plugin is not configured"**, reinstall the spec explicitly:
+
+```bash
+opencode plugin remove "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
+opencode plugin add   "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
+```
+
+Upgrading across **0.14.0** also needs the cached git checkout cleared, or OpenCode keeps
+loading the 0.13.x package:
+
+```bash
+rm -rf ~/.cache/opencode/npm/git-agent-collaboration-*
+opencode reload
+```
+
 To pin a specific version:
 
 ```json
