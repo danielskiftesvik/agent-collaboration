@@ -3,6 +3,16 @@
 // The final step's text event(s) carry the answer; tool_use events show operations
 // under the worktree; error events must abort with a terminal failure.
 //
+// Targets OpenCode 2.x (verified against 2.2.5). V2's breaking changes that this
+// adapter absorbs:
+//   - `--dir <workspace>` is GONE. The project directory comes from the process
+//     cwd, which the dispatcher already sets to the job worktree.
+//   - `--variant <v>` is GONE. Reasoning effort is part of the model reference:
+//     `--model provider/model#variant`.
+//   - The `--format json` NDJSON envelope is unchanged (step_start/text/
+//     tool_use/step_finish/error) except that step tokens no longer carry
+//     `total`; we sum input+output+reasoning when it is absent.
+//
 // Permission model: opencode has no per-tool exclusion flag (unlike Claude Code's
 // --exclude-tools). Safety relies on --auto (auto-approve allowed tools) combined
 // with worktree isolation + breach detection. Workers have full tool access
@@ -11,7 +21,8 @@
 // (codex adversarial review — acknowledged limitation).
 //
 // Plugin mechanism (finding #1): opencode does NOT use .opencode/plugin.json.
-// See .opencode/plugins/agent-collaboration.mjs for the driver-side integration.
+// See .opencode/plugins/agent-collaboration.js for the driver-side integration
+// (V2 `Plugin.define` shape; V1 plugin objects do not load in OpenCode 2).
 //
 // Error events (finding #3): type:"error" events set a terminal failure on the
 // result, preventing the dispatcher from accepting a misleading answerText.
@@ -44,10 +55,35 @@ const variant = (role, workspace, profile) =>
   (role === "reviewer" ? process.env.AGENT_COLLAB_OPENCODE_VARIANT_REVIEW : null) ||
   resolvePin("opencode", role, workspace, profile).effort;
 
-// OpenCode has no --exclude-tools flag. The full tool set (live-confirmed) is:
-// bash, edit, glob, grep, read, skill, task, todowrite, webfetch, write.
-// Safety relies on --auto + worktree isolation + breach detection.
+// No --exclude-tools flag exists (the full tool set is bash, edit, glob, grep,
+// read, skill, task, todowrite, webfetch, write). Safety relies on --auto +
+// worktree isolation + breach detection.
 
+let warnedVariantWithoutModel = false;
+
+// V2 has no `--variant` flag: effort is folded into the model reference
+// (`provider/model#variant`). An explicit `#variant` already present on the
+// model pin wins over the separate effort pin. An effort pin with no model is
+// unroutable — V2 cannot express "default model at high effort" — so warn once
+// instead of silently dropping the escalation.
+function modelRef(role, workspace, profile) {
+  const m = model(role, workspace, profile);
+  const v = variant(role, workspace, profile);
+  if (!m) {
+    if (v && !warnedVariantWithoutModel) {
+      warnedVariantWithoutModel = true;
+      process.stderr.write(
+        `agent-collaboration: ignoring opencode effort "${v}" — OpenCode 2 needs a model ` +
+          `to attach it to (set AGENT_COLLAB_OPENCODE_MODEL=provider/model#variant)\n`
+      );
+    }
+    return null;
+  }
+  return v && !m.includes("#") ? `${m}#${v}` : m;
+}
+
+// Used by the runtime to pick timeout policies, so return the bare model — not
+// the `#variant` reference, which model-profile matching does not expect.
 function resolveModel({ role, workspace, profile } = {}) {
   return model(role, workspace, profile);
 }
@@ -72,11 +108,10 @@ function buildRunArgs({ role, brief, workspace, profile, sessionId }) {
   if (sessionId) {
     args.push("--session", sessionId);
   }
-  const m = model(role, workspace, profile);
+  const m = modelRef(role, workspace, profile);
   if (m) args.push("--model", m);
-  const v = variant(role, workspace, profile);
-  if (v) args.push("--variant", v);
-  if (workspace) args.push(`--dir=${workspace}`);
+  // NOTE: no `--dir` — OpenCode 2 takes the project directory from the cwd, and
+  // dispatch spawns the worker with `cwd: workspace` (the job worktree).
   args.push(brief);
   return args;
 }
@@ -108,7 +143,7 @@ export default defineAdapter({
     const t = `${stdout ?? ""}\n${stderr ?? ""}`;
     return /session not found|unknown session|no such session|invalid session/i.test(t);
   },
-  // Reviewer gets read-only tools; worker gets write tools but not network fetch.
+  // Both roles get the same un-gated tool set; only the JSON contract differs.
   outputContract(role) {
     if (role === "reviewer") {
       return (
@@ -187,7 +222,13 @@ export default defineAdapter({
               inputTokens: stepTokens?.input ?? null,
               outputTokens: stepTokens?.output ?? null,
               reasoningTokens: stepTokens?.reasoning ?? null,
-              totalTokens: stepTokens?.total ?? null,
+              // OpenCode 2 dropped `tokens.total`; sum the parts so cost/telemetry
+              // rollups keep working. Cached reads are a subset of input.
+              totalTokens:
+                stepTokens?.total ??
+                (stepTokens
+                  ? (stepTokens.input ?? 0) + (stepTokens.output ?? 0) + (stepTokens.reasoning ?? 0)
+                  : null),
               cacheWrite: stepTokens?.cache?.write ?? null,
               cacheRead: stepTokens?.cache?.read ?? null,
               costUsd: stepCost ?? null,
@@ -249,7 +290,12 @@ export default defineAdapter({
     // NOTE: this only confirms the binary is present, not that the user has
     // configured a provider/model or that --format json works. The doctor
     // --live flag exercises those. (Finding #10)
-    return { available: true, version: r.stdout.trim() };
+    //
+    // OpenCode 2 prints "opencode v2.2.5"; strip the banner so logs and support
+    // reports carry a bare version.
+    const raw = r.stdout.trim();
+    const match = raw.match(/\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?/);
+    return { available: true, version: match ? match[0] : raw };
   },
   // Resolve the model that would be used for a dispatch. Used by the runtime
   // to apply per-model timeout policies (e.g. 3 min for free models instead of

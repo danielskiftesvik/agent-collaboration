@@ -20,6 +20,8 @@ function clearEnv() {
   delete process.env.AGENT_COLLAB_OPENCODE_BIN;
   delete process.env.AGENT_COLLAB_OPENCODE_MODEL;
   delete process.env.AGENT_COLLAB_OPENCODE_MODEL_REVIEW;
+  delete process.env.AGENT_COLLAB_OPENCODE_VARIANT;
+  delete process.env.AGENT_COLLAB_OPENCODE_VARIANT_REVIEW;
 }
 
 test("name and structured output support", () => {
@@ -56,7 +58,7 @@ test("buildRetryCommand returns null without a session id", () => {
   assert.equal(opencode.buildRetryCommand({ role: "worker", repairBrief: "x", sessionId: "" }), null);
 });
 
-test("buildCommand runs headless, auto-approved, scoped to workspace, JSON NDJSON output", () => {
+test("buildCommand runs headless, auto-approved, JSON NDJSON output", () => {
   clearEnv();
   const { args } = opencode.buildCommand({
     role: "worker",
@@ -66,8 +68,53 @@ test("buildCommand runs headless, auto-approved, scoped to workspace, JSON NDJSO
   assert.ok(args.includes("run"), "run subcommand");
   assert.ok(args.includes("--format") && args.includes("json"), "JSON NDJSON output");
   assert.ok(args.includes("--auto"), "auto-approve permissions");
-  assert.ok(args.includes("--dir=/tmp/wt"), "workspace scoped via --dir= path");
   assert.equal(args[args.length - 1], "do the thing", "brief is the final arg");
+});
+
+test("buildCommand does NOT pass the removed OpenCode 2 --dir flag", () => {
+  clearEnv();
+  const { args } = opencode.buildCommand({
+    role: "worker",
+    brief: "x",
+    workspace: "/tmp/wt"
+  });
+  // OpenCode 2 rejects `--dir` outright ("Unrecognized flag: --dir in command
+  // opencode run"). The project directory comes from the cwd, which dispatch
+  // sets to the job worktree.
+  assert.ok(!args.some((a) => a === "--dir" || a.startsWith("--dir=")), "no --dir");
+  assert.ok(!args.includes("/tmp/wt"), "workspace is expressed via cwd, not argv");
+});
+
+test("buildCommand does NOT pass the removed OpenCode 2 --variant flag", () => {
+  clearEnv();
+  process.env.AGENT_COLLAB_OPENCODE_MODEL = "anthropic/claude-sonnet-4-20250514";
+  process.env.AGENT_COLLAB_OPENCODE_VARIANT = "high";
+  const { args } = opencode.buildCommand({ role: "worker", brief: "x" });
+  assert.ok(!args.includes("--variant"), "no --variant flag");
+  assert.equal(
+    args[args.indexOf("--model") + 1],
+    "anthropic/claude-sonnet-4-20250514#high",
+    "effort folds into provider/model#variant"
+  );
+  clearEnv();
+});
+
+test("an explicit #variant on the model pin wins over AGENT_COLLAB_OPENCODE_VARIANT", () => {
+  clearEnv();
+  process.env.AGENT_COLLAB_OPENCODE_MODEL = "anthropic/claude-sonnet-4-20250514#max";
+  process.env.AGENT_COLLAB_OPENCODE_VARIANT = "high";
+  const { args } = opencode.buildCommand({ role: "worker", brief: "x" });
+  assert.equal(args[args.indexOf("--model") + 1], "anthropic/claude-sonnet-4-20250514#max");
+  clearEnv();
+});
+
+test("an effort pin without a model is dropped (V2 cannot express it)", () => {
+  clearEnv();
+  process.env.AGENT_COLLAB_OPENCODE_VARIANT = "high";
+  const { args } = opencode.buildCommand({ role: "worker", brief: "x" });
+  assert.ok(!args.includes("--model"), "no model to attach the variant to");
+  assert.ok(!args.includes("--variant"));
+  clearEnv();
 });
 
 test("buildCommand does NOT use --exclude-tools (opencode lacks that flag)", () => {
@@ -244,6 +291,22 @@ test("parseOutput aggregates telemetry across steps, using only the final step's
   assert.equal(r.telemetry.sessionId, "s1");
 });
 
+test("parseOutput sums tokens when OpenCode 2 omits tokens.total", () => {
+  // Live OpenCode 2.2.5 stream: step tokens carry input/output/reasoning/cache
+  // but no `total`.
+  const ndjson = [
+    '{"type":"step_start","timestamp":1,"sessionID":"s1","part":{"id":"p1","type":"step-start"}}',
+    '{"type":"text","timestamp":2,"sessionID":"s1","part":{"id":"p2","type":"text","text":"ok"}}',
+    '{"type":"step_finish","timestamp":3,"sessionID":"s1","part":{"id":"p3","type":"step-finish","reason":"stop","cost":0.0042952,"tokens":{"input":14309,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}}',
+  ].join("\n");
+  const r = opencode.parseOutput({ stdout: ndjson });
+  assert.equal(r.answerText, "ok");
+  assert.equal(r.telemetry.inputTokens, 14309);
+  assert.equal(r.telemetry.totalTokens, 14310, "input+output+reasoning when total is absent");
+  assert.equal(r.telemetry.costUsd, 0.0042952);
+  assert.equal(r.telemetry.finishReason, "stop");
+});
+
 // Production shape from x-preview-f null-turns (jobs 69b1fb90 / 58c3096a):
 // tool-calls steps, then a terminal step_finish with reason=unknown, zero
 // input/output tokens, no text events, and tokens.total absent.
@@ -299,13 +362,13 @@ test("outputContract gives a structured contract per role", () => {
   assert.match(worker, /"blocked"/);
 });
 
-test("probe reports available when the binary responds", () => {
+test("probe reports available and normalizes the OpenCode 2 version banner", () => {
   clearEnv();
-  const bin = stubBin('if (process.argv.includes("--version")) { console.log("1.18.4"); }');
+  const bin = stubBin('if (process.argv.includes("--version")) { console.log("opencode v2.2.5"); }');
   process.env.AGENT_COLLAB_OPENCODE_BIN = bin;
   const r = opencode.probe();
   assert.equal(r.available, true);
-  assert.match(r.version, /1\.18\.4/);
+  assert.equal(r.version, "2.2.5", "unwraps the `opencode v` banner");
   clearEnv();
 });
 

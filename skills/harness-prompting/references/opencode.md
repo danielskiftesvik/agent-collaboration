@@ -5,6 +5,10 @@ local, etc.) — the underlying model is chosen per dispatch via env var or pin.
 follows clear structured instructions well; the same
 [prompt-blocks.md](prompt-blocks.md) still apply.
 
+Dispatch requires **OpenCode 2.x**. OpenCode 2 removed `--dir` (the project
+directory comes from the worker's cwd) and `--variant` (effort is part of the
+model reference, `provider/model#variant`).
+
 - **Good at both reviewer and worker.** The companion fills `{{OUTPUT_CONTRACT}}`
   with a concise `<output_contract>` block.
 - **Reviewer gets `--auto`** — no per-role tool exclusion on the CLI. Write safety
@@ -21,9 +25,9 @@ Model is in `provider/model` format (e.g. `anthropic/claude-sonnet-4-20250514`):
 
 | Env var | Purpose |
 |---|---|
-| `AGENT_COLLAB_OPENCODE_MODEL` | Per-dispatch model override |
+| `AGENT_COLLAB_OPENCODE_MODEL` | Per-dispatch model override (may include the variant: `provider/model#high`) |
 | `AGENT_COLLAB_OPENCODE_MODEL_REVIEW` | Reviewer-only model; generic `_MODEL` wins if both set |
-| `AGENT_COLLAB_OPENCODE_VARIANT` | Reasoning effort (`high`, `max`, `minimal` — passed as `--variant`) |
+| `AGENT_COLLAB_OPENCODE_VARIANT` | Reasoning effort (`high`, `max`, `minimal` — folded into `--model provider/model#variant` on OpenCode 2) |
 | `AGENT_COLLAB_OPENCODE_VARIANT_REVIEW` | Reviewer-only variant; generic `_VARIANT` wins if both set |
 | `AGENT_COLLAB_OPENCODE_BIN` | Override the `opencode` binary path |
 

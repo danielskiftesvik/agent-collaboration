@@ -1,9 +1,9 @@
 {
   "name": "agent-collaboration",
-  "version": "0.13.5",
+  "version": "0.14.0",
   "description": "Cross-harness agent collaboration: Claude Code, Codex, Antigravity, Cursor, Grok Build, OpenCode, or DeepSeek Harness can drive workers/reviewers on the others.",
   "type": "module",
-  "main": ".opencode/plugins/agent-collaboration.js",
+  "main": "./.opencode/plugins/agent-collaboration.js",
   "keywords": [
     "agent-collaboration",
     "collaboration",
@@ -19,7 +19,7 @@
     "deepseek-harness"
   ],
   "exports": {
-    "./tui": ".opencode/plugins/agent-collaboration.js",
+    ".": "./.opencode/plugins/agent-collaboration.js",
     "./dsh-plugin": "./.dsh-plugin/index.js"
   },
   "dsh": {

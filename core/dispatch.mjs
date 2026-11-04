@@ -367,11 +367,12 @@ export function detectDriver(env = process.env) {
   if (env.CURSOR_AGENT || env.CURSOR_CONVERSATION_ID)
     return "cursor";
   if (env.CLAUDECODE || env.CLAUDE_CODE || env.CLAUDE_PLUGIN_ROOT) return "claude";
-  // OPENCODE_SESSION and OPENCODE_SERVER are per-run signals; OPENCODE_HOME is
-  // deliberately excluded — it's a globally-set install path, not a runtime token,
-  // so checking it would cause false-positive detection in any shell where opencode
-  // is installed (see codex adversarial review finding #4).
-  if (env.OPENCODE_SESSION || env.OPENCODE_SERVER) return "opencode";
+  // OPENCODE_SESSION_ID (OpenCode 2) and the legacy OPENCODE_SESSION, plus
+  // OPENCODE_SERVER, are per-run signals; OPENCODE_HOME is deliberately excluded
+  // — it's a globally-set install path, not a runtime token, so checking it would
+  // cause false-positive detection in any shell where opencode is installed
+  // (see codex adversarial review finding #4).
+  if (env.OPENCODE_SESSION_ID || env.OPENCODE_SESSION || env.OPENCODE_SERVER) return "opencode";
   return null;
 }
 

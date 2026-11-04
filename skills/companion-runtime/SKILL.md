@@ -63,7 +63,8 @@ auto-detect, so `--driver`/`AGENT_COLLAB_DRIVER` is only an override:
   `$DSH_HOME` is install-time only and is **not** treated as a runtime signal.
 - **Cursor** — `CURSOR_AGENT` / `CURSOR_CONVERSATION_ID` (IDE agent sessions;
   `CURSOR_SANDBOX` alone is **not** a driver signal).
-- **OpenCode** — `OPENCODE_SESSION` / `OPENCODE_SERVER`.
+- **OpenCode** — `OPENCODE_SESSION_ID` (OpenCode 2) / legacy `OPENCODE_SESSION` /
+  `OPENCODE_SERVER`.
 - **Claude Code** — `CLAUDECODE` / `CLAUDE_PLUGIN_ROOT` (its slash commands also pass
   `--driver claude`). Checked after Cursor so an inherited Claude env inside
   Cursor does not win; actively-running Codex/agy/grok/dsh still beat Claude.

@@ -97,7 +97,11 @@ test("an actively-running dsh beats an inherited Claude env", () => {
   assert.equal(detectDriver({ CLAUDECODE: "1", DSH_PLUGIN_ROOT: "/x" }), "dsh");
 });
 
-test("detectDriver recognizes opencode via OPENCODE_SESSION", () => {
+test("detectDriver recognizes opencode via OPENCODE_SESSION_ID (OpenCode 2)", () => {
+  assert.equal(detectDriver({ OPENCODE_SESSION_ID: "ses_abc123" }), "opencode");
+});
+
+test("detectDriver still recognizes opencode via legacy OPENCODE_SESSION", () => {
   assert.equal(detectDriver({ OPENCODE_SESSION: "ses_abc123" }), "opencode");
 });
 
@@ -110,7 +114,7 @@ test("detectDriver does NOT match on OPENCODE_HOME alone (install-time var, not 
 });
 
 test("codex/anty env beats a stale inherited OPENCODE_SESSION", () => {
-  assert.equal(detectDriver({ OPENCODE_SESSION: "x", CODEX_THREAD_ID: "y" }), "codex");
+  assert.equal(detectDriver({ OPENCODE_SESSION_ID: "x", CODEX_THREAD_ID: "y" }), "codex");
 });
 
 test("detectDriver returns null when no harness signal is present", () => {

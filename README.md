@@ -140,36 +140,41 @@ Driver auto-detects via `CURSOR_AGENT` / `CURSOR_CONVERSATION_ID`. Wiring templa
 
 ### Opencode
 
-```bash
-# Global (recommended)
-opencode plugin "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git" -g
+Requires **OpenCode 2.x** (verified against 2.2.5). The V1 plugin API — and the V1
+`--dir` / `--variant` CLI flags — no longer exist, so older releases are not supported.
 
-# Or project-local
-opencode plugin "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
+```bash
+# Global (recommended) — V2 installs into the global config
+opencode plugin add "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
 ```
 
-Alternatively, add to your `opencode.json` / `opencode.jsonc` (global or project-level):
+For a project-local install, add to the `plugins` array in `opencode.json` / `opencode.jsonc`:
 
 ```json
 {
-  "plugin": ["agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"]
+  "plugins": ["agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"]
 }
 ```
 
-Restart OpenCode. The plugin installs through OpenCode's plugin manager and registers
-the slash commands (`/agent-collab:delegate`, `/agent-collab:review`, `/agent-collab:setup`, etc.).
+The plugin loads immediately (config changes hot-reload) and registers the
+`/agent-collab/*` commands plus this package's skills:
+
+```
+/agent-collab/setup
+/agent-collab/delegate --worker claude "implement feature X"
+/agent-collab/review --worker codex "<diff or context>"
+```
 
 Verify by running `setup`:
 
 ```
-/agent-collab:setup
+/agent-collab/setup
 ```
 
-If an update does not appear after reinstall, clear the package cache and reinstall with `--force`:
+To update, reinstall or let OpenCode refresh the package plugin:
 
 ```bash
-rm -rf ~/.cache/opencode/packages/agent-collaboration*
-opencode plugin "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git" -g --force
+opencode plugin update "agent-collaboration@git+https://github.com/danielskiftesvik/agent-collaboration.git"
 ```
 
 Full OpenCode guide: [`docs/README.opencode.md`](./docs/README.opencode.md).
@@ -212,6 +217,9 @@ Two delegation paths, chosen automatically:
   reference's async model). Quiet terminal output is not a stall; status exposes live health.
 
 ## Commands
+
+Claude Code, Codex, and the other harnesses use the colon form below. OpenCode 2 registers
+the same set with a slash (`/agent-collab/delegate`, `/agent-collab/review`, …).
 
 | Command | Purpose |
 |---|---|
@@ -475,7 +483,7 @@ applies.
 | Env var | Effect |
 |---|---|
 | `AGENT_COLLAB_DATA` | Out-of-repo state root (default: a per-plugin / tmp dir) |
-| `AGENT_COLLAB_DRIVER` | Override which harness is driving (`codex`/`agy`/`claude`/`cursor`/`grok`/`opencode`/`dsh`). Normally auto-detected (Codex `CODEX_THREAD_ID`, agy `ANTIGRAVITY_*`, Cursor `CURSOR_AGENT`/`CURSOR_CONVERSATION_ID`, Grok Build `GROK_SESSION_ID`/`GROK_PLUGIN_*`, OpenCode `OPENCODE_SESSION`, Claude Code `CLAUDECODE`, DeepSeek Harness `DSH_PLUGIN_ROOT`); set only if detection misses |
+| `AGENT_COLLAB_DRIVER` | Override which harness is driving (`codex`/`agy`/`claude`/`cursor`/`grok`/`opencode`/`dsh`). Normally auto-detected (Codex `CODEX_THREAD_ID`, agy `ANTIGRAVITY_*`, Cursor `CURSOR_AGENT`/`CURSOR_CONVERSATION_ID`, Grok Build `GROK_SESSION_ID`/`GROK_PLUGIN_*`, OpenCode `OPENCODE_SESSION_ID`, Claude Code `CLAUDECODE`, DeepSeek Harness `DSH_PLUGIN_ROOT`); set only if detection misses |
 | `AGENT_COLLAB_SANDBOX` | OS sandbox: `on` (all non-codex) \| `off`. Default: opt-in for non-codex workers, **never codex** (it self-sandboxes). Degrades to unsandboxed if it can't be applied |
 | `AGENT_COLLAB_SANDBOX_STRICT=on` | Tighten the macOS profile to deny file-write by default (confine writes to work area + temp + harness state; blocks /tmp & other volumes). Default profile only blocks `$HOME`; Linux bwrap is already strict |
 | `AGENT_COLLAB_FALLBACK` | Auto-fallback policy: `off` \| `on` (rate-limit+auth+timeout+frozen+empty-output) \| comma-list of kinds. Default `rate-limit,timeout,frozen,empty-output` (transient; **auth is surfaced**, not routed around) |
@@ -504,8 +512,8 @@ applies.
 | `AGENT_COLLAB_DSH_BIN` | Override the DeepSeek Harness (`dsh`) binary path |
 | `AGENT_COLLAB_DSH_MODEL` | Standing model pin recorded on the spawn (dsh still inherits `~/.dsh/settings.yaml` until a CLI model flag exists). `_MODEL_REVIEW` variant applies to reviewers only; generic wins |
 | `AGENT_COLLAB_OPENCODE_BIN` | Override the `opencode` binary path |
-| `AGENT_COLLAB_OPENCODE_MODEL` | Per-dispatch opencode model override in `provider/model` format (e.g. `anthropic/claude-sonnet-4-20250514`). `_MODEL_REVIEW` variant applies to reviewers only; generic wins |
-| `AGENT_COLLAB_OPENCODE_VARIANT` | Per-dispatch reasoning-effort override (e.g. `high`, `max`, `minimal` — passed as `--variant`). `_VARIANT_REVIEW` variant applies to reviewers only; generic wins |
+| `AGENT_COLLAB_OPENCODE_MODEL` | Per-dispatch opencode model override in `provider/model` format (e.g. `anthropic/claude-sonnet-4-20250514`). May carry a variant as `provider/model#high`. `_MODEL_REVIEW` variant applies to reviewers only; generic wins |
+| `AGENT_COLLAB_OPENCODE_VARIANT` | Per-dispatch reasoning-effort override (`high`, `max`, `minimal` — folded into `--model provider/model#variant` on OpenCode 2). Ignored when no model is pinned: V2 cannot express "default model at effort". `_VARIANT_REVIEW` variant applies to reviewers only; generic wins |
 | `AGENT_COLLAB_QWEN_BIN` | Override the `qwen` binary path |
 | `AGENT_COLLAB_QWEN_MODEL` | Pin a specific local model via `-m` (default: none — inherits qwen's own configured default in `~/.qwen/settings.json`, since LM Studio serves one model at a time and can't be reliably auto-detected) |
 | `AGENT_COLLAB_QWEN_BASE_URL` | Override the local LM Studio endpoint (default `http://127.0.0.1:1234/v1`). Must be loopback (`127.0.0.1`/`localhost`/`::1`) — a non-loopback value is refused unless `AGENT_COLLAB_QWEN_ALLOW_REMOTE=on` |

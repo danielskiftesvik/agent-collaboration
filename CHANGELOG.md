@@ -1,7 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 - 2026-11-04
 
+- **OpenCode 2 support.** The `opencode` worker/reviewer adapter and the OpenCode
+  plugin are ported to OpenCode 2.x (verified against 2.2.5). OpenCode 1.x is no
+  longer supported. Three V2 breaking changes mattered:
+  - `opencode run --dir=<workspace>` is gone and fails with `Unrecognized flag:
+    --dir`, which had broken **every** opencode dispatch. The workspace is already
+    the worker's `cwd`, so the flag is simply dropped.
+  - `--variant` is gone; reasoning effort is folded into the model reference
+    (`--model provider/model#variant`). `AGENT_COLLAB_OPENCODE_VARIANT` and
+    `.agent-collab.json` `effort` pins now compose that reference. An explicit
+    `#variant` on the model wins; an effort pin with no model is ignored with a
+    one-time warning, because V2 cannot express "default model at effort".
+  - V1 plugin objects do not load in V2 (`PluginModule.LoadError: Plugin must
+    export a default definition with an id and an effect or setup function`).
+    `.opencode/plugins/agent-collaboration.js` now default-exports `{ id, setup }`:
+    `ctx.skill.transform` registers this package's `skills/*/SKILL.md`, and
+    `ctx.command.transform` registers `/agent-collab/<name>` for the companion
+    command set. `package.json` exposes `exports["."]`; the V1 `exports["./tui"]`
+    target is removed and `.opencode/package.json` depends on `@opencode/plugin@2`.
+  - Driver detection recognizes `OPENCODE_SESSION_ID`. V2 no longer exports
+    `OPENCODE_SESSION`, so detection silently fell back to `claude`.
+- Step telemetry sums `input + output + reasoning` when `tokens.total` is absent
+  (OpenCode 2 dropped it), and `probe()` unwraps the `opencode v2.2.5` banner.
+- Docs use `opencode plugin add` / `opencode plugin update` instead of the V1
+  `opencode plugin "<spec>" -g` install syntax.
 - **Codex telemetry now resolves after a repair attempt.** A review that needed
   a second attempt (the repair runs on its own thread) used to record
   `resolvedModel` and `effort` as null, because telemetry bound only when the
