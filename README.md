@@ -245,6 +245,7 @@ Review commands accept `--surface head|working-tree|diff`. Unified diffs are det
 | `agent-collaboration` | Policy: when/how to delegate, the authority model, routing by model strength |
 | `harness-prompting` | How to compose a brief; per-harness guides + prompt blocks + the model-strengths matrix |
 | `collaborative-investigation` | Two-party confidence gate: hypothesis + an independent second opinion from another harness before hard work |
+| `roundtable` | Several sessions that each wrote a report revise it against the others and sign one final report, in one shared conversation kept by a turn-keeper script |
 | `companion-runtime` | Internal contract for invoking the companion CLI |
 | `result-handling` | How to present a worker's output — and the "after a review, STOP and ask before fixing" guardrail |
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0 - 2026-12-10
+
+- **New skill: `roundtable`.** Two to eight sessions on any mix of harnesses,
+  each the author of one report from the same brief, first revise their own
+  report against all the others and then agree on one final report in a single
+  shared conversation, with no human passing messages. `skills/roundtable/roundtable.mjs
+  init` sets up a run folder beside the reports: a generated `PROMPT.md` (one
+  line to paste into every session) and a copy of the script as `turn.mjs`,
+  which the sessions call themselves (`revised`, `wait`, `post`). The script
+  keeps the speaking order, binds a sign-off to the draft's checksum, undoes a
+  draft edit made by anyone but the penholder, and closes the run when everyone
+  has signed the same text or the round cap is reached; `RESULT.md` records who
+  signed. `say` adds a line every session reads, `status` shows where the run
+  stands, and `watch` blocks until it closes or a session stops moving. No
+  dependencies beyond Node 20. The sessions must share one machine and folder.
+  `skills/roundtable/orchestrate.mjs run <plan.json>` runs the whole process from
+  one driver session with headless `claude`, `codex` and `agy` sessions: first
+  reports in parallel, the revision, and the conversation, with the driver
+  passing the turns. A stopped run continues from where it stopped.
+
 ## 0.14.0 - 2026-11-04
 
 - **OpenCode 2 support.** The `opencode` worker/reviewer adapter and the OpenCode
