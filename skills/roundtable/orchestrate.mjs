@@ -105,8 +105,57 @@ const HARNESSES = {
         return out;
       }
     }
+  },
+  opencode: {
+    // OpenCode 2: `opencode run --format json` prints NDJSON events (step_start, text,
+    // tool_use, step_finish, error), each carrying the sessionID. The project folder is
+    // the cwd (V2 has no --dir), effort is part of the model reference
+    // (provider/model#variant), and --auto approves every permission not explicitly
+    // denied, reading outside the cwd included. It can exit 0 after an error event.
+    label: "OpenCode",
+    fence: "auto-approved permissions (--auto), and the prompt",
+    check(p) {
+      if (p.effort && !p.model) return "OpenCode takes an effort only with a model (it becomes provider/model#effort); give \"model\" or leave \"effort\" out.";
+      return null;
+    },
+    argv(p, c) {
+      const a = ["run", "--format", "json", "--auto"];
+      if (c.resume) a.push("--session", c.session);
+      if (p.model) a.push("--model", p.effort && !p.model.includes("#") ? `${p.model}#${p.effort}` : p.model);
+      return [process.env.AGENT_COLLAB_OPENCODE_BIN || "opencode", [...a, c.prompt]];
+    },
+    sessionFrom(out) {
+      for (const ev of ndjson(out)) if (ev.sessionID) return ev.sessionID;
+      return null;
+    },
+    failed(out) {
+      const ev = ndjson(out).find((e) => e.type === "error");
+      return ev ? `OpenCode reported an error: ${ev.error?.data?.message ?? ev.error?.message ?? JSON.stringify(ev.error)}` : null;
+    },
+    reply(out) {
+      // The answer is the text of the last step that did not end in tool calls.
+      let text = "";
+      let step = "";
+      for (const ev of ndjson(out)) {
+        if (ev.type === "step_start") step = "";
+        else if (ev.type === "text") step += ev.part?.text ?? "";
+        else if (ev.type === "step_finish" && ev.part?.reason !== "tool-calls") text = step;
+      }
+      return text || step;
+    }
   }
 };
+
+function ndjson(out) {
+  const events = [];
+  for (const line of (out ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch { /* not an event line */ }
+  }
+  return events;
+}
 
 function stubHarness() {
   // Test seam: ROUNDTABLE_STUB names a script run as `node <stub> <id> <new|resume> <prompt file> <dir>`.
@@ -165,6 +214,7 @@ function call(plan, p, st, prompt, timeoutMs, tag) {
       else if (timedOut) why = `timed out after ${Math.round(timeoutMs / MIN)} min`;
       else if (code !== 0) why = `${bin} exited with code ${code}`;
       else if (!found) why = `${bin} gave no session id to resume`;
+      else if (h.failed) why = h.failed(out);
       let reply = "";
       try {
         reply = h.reply(out, ctx);
@@ -198,6 +248,8 @@ function loadPlan(file) {
     need(ID_RE.test(p.id ?? "") && !ids.has(p.id), `participant id ${JSON.stringify(p.id)} must be unique: lower-case letters, digits or hyphens, at most 16 characters.`);
     ids.add(p.id);
     need(harnessOf(p), `participant ${p.id}: harness ${JSON.stringify(p.harness)} is not one of ${Object.keys(HARNESSES).join(", ")}.`);
+    const wrong = harnessOf(p).check?.(p);
+    need(!wrong, `participant ${p.id}: ${wrong}`);
     need(p.env === undefined || (p.env && typeof p.env === "object"), `participant ${p.id}: "env" is an object of environment variables.`);
   }
   plan.agreeing = plan.participants.filter((p) => p.agree !== false);

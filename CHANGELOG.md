@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.1 - 2026-12-15
+
+- **Roundtable: OpenCode takes part in both modes.** The orchestrated driver
+  (`skills/roundtable/orchestrate.mjs`) gains an `opencode` harness: it starts a
+  headless `opencode run --format json --auto` session in the reports folder,
+  takes the session id from the NDJSON events, resumes with `--session <id>`,
+  folds `effort` into the model reference (`provider/model#effort`; a plan with an
+  effort but no model is refused), and treats an `error` event as a failed step
+  even when OpenCode exits 0. In open-sessions mode the generated `PROMPT.md` now
+  tells an OpenCode session to run `wait` in the foreground with `timeout: 300000`
+  (OpenCode 2's default of two minutes is shorter than `wait`'s four) and not in
+  the background, where its time limit stops the command. Verified with live
+  OpenCode 2.5.1 sessions in both modes.
+
 ## 0.15.0 - 2026-12-10
 
 - **New skill: `roundtable`.** Two to eight sessions on any mix of harnesses,

@@ -73,3 +73,51 @@ test("check lists the participants and a bad plan is refused before anything sta
   const one = makePlan({}, [{ id: "a", harness: "stub" }, { id: "b", harness: "stub", agree: false }]);
   assert.match(drive("run", one.file).out, /STOPPED: Plan: two to eight participants take part in the agreement/);
 });
+
+const OPENCODE_BIN = fileURLToPath(new URL("./fixtures/opencode-bin", import.meta.url));
+
+function driveOpencode(sub, file, extraEnv = {}) {
+  const r = spawnSync(process.execPath, [DRIVER, sub, file], {
+    encoding: "utf8",
+    env: { ...process.env, ROUNDTABLE_STUB: STUB, PATH: `${OPENCODE_BIN}${path.delimiter}${process.env.PATH}`, ...extraEnv }
+  });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+
+const oc = (id, extra = {}) => ({ id, harness: "opencode", env: { FAKE_OPENCODE_ID: id }, ...extra });
+
+test("orchestrate runs OpenCode participants headless and resumes them by session id", () => {
+  const { file, plan } = makePlan({}, [
+    oc("ann", { model: "prov/model-a", effort: "high" }), { id: "bob", harness: "stub" }, oc("cy")]);
+  const log = path.join(path.dirname(file), "opencode-calls.ndjson");
+  const r = driveOpencode("run", file, { FAKE_OPENCODE_LOG: log });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /RESULT: agreed by all three/);
+  assert.equal(fs.readFileSync(path.join(plan.dir, "review-final.md"), "utf8"), "# Final\n");
+  const calls = fs.readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const ann = calls.filter((c) => c.id === "ann");
+  assert.ok(ann.length >= 3, "first report, revision and at least one turn");
+  for (const c of calls) {
+    assert.equal(c.cwd, plan.dir);
+    assert.deepEqual(c.args.slice(0, 4), ["run", "--format", "json", "--auto"]);
+  }
+  assert.ok(!ann[0].args.includes("--session"), "the first call starts a new session");
+  for (const c of ann.slice(1)) assert.equal(c.args[c.args.indexOf("--session") + 1], "ses_ann");
+  for (const c of ann) assert.equal(c.args[c.args.indexOf("--model") + 1], "prov/model-a#high");
+  assert.ok(!calls.find((c) => c.id === "cy").args.includes("--model"), "no model: the harness default");
+});
+
+test("orchestrate drops an OpenCode participant whose run ends in an error event", () => {
+  const { file } = makePlan({}, [oc("ann"), { id: "bob", harness: "stub" }, { id: "cy", harness: "stub" }]);
+  const r = driveOpencode("run", file, { FAKE_OPENCODE_MODE: "error" });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /ann: DROPPED/);
+  assert.match(r.out, /RESULT: agreed by both/);
+});
+
+test("check lists an OpenCode participant, and refuses an effort without a model", () => {
+  const { file } = makePlan({}, [oc("ann", { model: "prov/m" }), { id: "bob", harness: "stub" }]);
+  assert.match(driveOpencode("check", file).out, /ann\s+OpenCode, model prov\/m; agrees; kept in bounds by: auto-approved permissions \(--auto\), and the prompt\n/);
+  const bad = makePlan({}, [oc("ann", { effort: "high" }), { id: "bob", harness: "stub" }]);
+  assert.match(driveOpencode("check", bad.file).out, /STOPPED: Plan: participant ann: OpenCode takes an effort only with a model/);
+});

@@ -49,7 +49,7 @@ node {{TURN}} post <your id> <file with your turn text>
 ```
 
 - **`wait`** blocks for up to four minutes and then prints one of three things. `NOT YET`: run the same command again at once, as many times as it takes. `YOUR TURN`: it tells you exactly what this turn is for and shows everything said since your last turn. `DONE`: the run is closed.
-- **How to wait.** If your harness can run a shell command in the background and wake you when it exits (Claude Code: `run_in_background`), run `wait <your id> --max 3600` that way and do nothing until it returns. Otherwise run `wait` in the foreground with a tool time limit of five minutes (`timeout_ms: 300000` in Codex), and repeat it on `NOT YET`. If your tool cannot run a command that long, add `--max <seconds>` with a value under its limit.
+- **How to wait.** If your harness can run a shell command in the background and wake you when it exits (Claude Code: `run_in_background`), run `wait <your id> --max 3600` that way and do nothing until it returns. Otherwise run `wait` in the foreground with a tool time limit of five minutes (`timeout_ms: 300000` in Codex, `timeout: 300000` in OpenCode, whose default of two minutes is too short), and repeat it on `NOT YET`. In OpenCode, do not run it in the background: a background command is stopped when its time limit runs out. If your tool cannot run a command that long, add `--max <seconds>` with a value under its limit.
 - **On `YOUR TURN`:** do what it says, write your turn text to the file it names, run `post`, then run `wait` again. `post` refuses a turn that is out of order.
 - The conversation is `{{NAME}}/discussion.md`. Only the turn-keeper writes it. {{OWNER_CAP}} may add a line there; treat it as an instruction from the person you work for.
 

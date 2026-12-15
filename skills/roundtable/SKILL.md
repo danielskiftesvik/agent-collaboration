@@ -21,7 +21,7 @@ There are two ways in. Pick by where the sessions are:
 You run everything from this one session. The sessions are headless, so nobody can approve a prompt for them.
 
 1. **Ask the user before anything runs.** In one round of questions:
-   - The participants: for each one its harness (`claude`, `codex`, `agy`), model and effort. Ask which account or seat only where a harness has more than one configured.
+   - The participants: for each one its harness (`claude`, `codex`, `agy`, `opencode`), model and effort. OpenCode takes a model as `provider/model`, and an effort only together with a model. Ask which account or seat only where a harness has more than one configured.
    - Which of them also take part in the agreement, and who holds the pen. A cheap model can add a report without slowing the conversation.
    - The folder the reports go in, the folders the sessions may read, what they must not touch or run, and the round cap (default 4).
 2. **Write the brief and have the user approve it.** It states the task, the ground rules, the required sections with their acceptance criteria, and that claims cite their source. It is the only approval in the run. Do not start sessions on an unapproved brief.
@@ -34,12 +34,13 @@ You run everything from this one session. The sessions are headless, so nobody c
     "participants": [
      {"id": "codex", "harness": "codex", "model": "<model>", "effort": "high"},
      {"id": "flash", "harness": "agy", "model": "<model>", "agree": false},
+     {"id": "kimi", "harness": "opencode", "model": "<provider>/<model>"},
      {"id": "claude", "harness": "claude", "model": "<model>", "effort": "high"}],
     "pen": "claude"}
    ```
 
    `rules`, `structure`, `readDirs`, `maxRounds`, `owner`, `pen`, `timeoutMinutes` (`report`, `revise`, `turn`) and a participant's `env` (for an account, such as `CODEX_HOME`) are optional. `rules` and `structure` are the two files of step 2 in the next section.
-4. **Check it, and show the user the output:** `node <this skill's folder>/orchestrate.mjs check plan.json`. It lists every participant with its model and what keeps it inside the reports folder. Only Codex is held by a sandbox; the others are held by their permission mode and the prompt. Say so.
+4. **Check it, and show the user the output:** `node <this skill's folder>/orchestrate.mjs check plan.json`. It lists every participant with its model and what keeps it inside the reports folder. Only Codex is held by a sandbox; the others are held by their permission mode and the prompt (OpenCode runs with `--auto`, which approves every permission its config does not deny). Say so.
 5. **Run it in the background:** `node <this skill's folder>/orchestrate.mjs run plan.json`. It starts every participant alone on the brief, in parallel; sets up the conversation; resumes the agreeing sessions for their revision; then passes the turns itself until the run closes. It prints each step and ends with a `RESULT:` line.
 6. **If it prints `STOPPED:`,** read the named log in `<dir>/driver/logs/`, fix the cause, and run the same command again. Finished steps are kept. A participant that wrote no report is left out and named at the end; tell the user.
 7. **Report the result** as step 7 of the next section says.
@@ -71,6 +72,7 @@ You are the driver: you set the run up and report its result. You do not take pa
      --rules /work/backup-review/rules.md --structure /work/backup-review/structure.md \
      --agent "codex|OpenAI Codex CLI|backup-review-gpt.md" \
      --agent "agy|Antigravity CLI|backup-review-gemini.md" \
+     --agent "opencode|OpenCode|backup-review-kimi.md" \
      --agent "claude|Claude Code|backup-review-claude.md" --pen claude
    ```
 
@@ -80,6 +82,7 @@ You are the driver: you set the run up and report its result. You do not take pa
    - Paste only when every first-round report is in the folder.
    - A session may ask permission to run `node …/turn.mjs` or to write in the folder. Choose "always allow", or it asks again at every wait.
    - A session may stop instead of waiting. Typing `continue` in it resumes it.
+   - An OpenCode session needs OpenCode 2 and runs `wait` in the foreground with a five-minute tool limit (the prompt says so). If it asks permission for the command, choose "always".
 6. **Watch.** If your harness wakes you when a background command exits, run `node <run folder>/turn.mjs watch` in the background. It returns when the run closes, or when one session has held the turn for 30 minutes; then tell the user which session to nudge. Otherwise check `status` when asked.
 7. **Report the result as `RESULT.md` states it.** "agreed by all" is agreement. "closed at the round cap" is not: name who did not sign and quote their reason. Read the final report's "Disagreements that remain" before you summarise it.
 

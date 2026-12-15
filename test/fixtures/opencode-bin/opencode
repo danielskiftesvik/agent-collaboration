@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Fake `opencode` for roundtable orchestration tests. Answers `run --format json ...`
+// the way OpenCode 2 does (NDJSON events), after doing the work through the stub agent.
+// The participant id comes from FAKE_OPENCODE_ID (set through the plan's "env").
+// FAKE_OPENCODE_MODE=error emits an error event and still exits 0, as OpenCode can.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const args = process.argv.slice(2);
+const id = process.env.FAKE_OPENCODE_ID ?? "x";
+if (process.env.FAKE_OPENCODE_LOG) fs.appendFileSync(process.env.FAKE_OPENCODE_LOG, JSON.stringify({ id, cwd: process.cwd(), args }) + "\n");
+const at = args.indexOf("--session");
+const session = at >= 0 ? args[at + 1] : `ses_${id}`;
+const emit = (o) => process.stdout.write(JSON.stringify({ sessionID: session, ...o }) + "\n");
+emit({ type: "step_start", part: {} });
+if (process.env.FAKE_OPENCODE_MODE === "error") {
+  emit({ type: "error", error: { name: "ProviderError", data: { message: "model not available" } } });
+  process.exit(0);
+}
+const prompt = args.at(-1);
+const f = path.join(os.tmpdir(), `fake-opencode-${process.pid}.txt`);
+fs.writeFileSync(f, prompt);
+const stub = fileURLToPath(new URL("../roundtable-stub-agent.mjs", import.meta.url));
+const r = spawnSync(process.execPath, [stub, id, at >= 0 ? "resume" : "new", f, process.cwd()], { encoding: "utf8" });
+fs.rmSync(f, { force: true });
+emit({ type: "step_finish", part: { reason: "tool-calls", tokens: { input: 1, output: 1 } } });
+emit({ type: "step_start", part: {} });
+emit({ type: "text", part: { text: r.stdout.trim() || "done" } });
+emit({ type: "step_finish", part: { reason: "stop", tokens: { input: 1, output: 1 } } });
+process.exit(r.status ?? 1);
