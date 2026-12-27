@@ -100,17 +100,23 @@ test("idle guard exits after cancellation even when an escaped descendant holds 
 
 // Reading the whole watched tree is the expensive part of the guard: on a large
 // checkout one look every second cost about a quarter of a core per review.
-test("idle guard looks through the watched tree once at the start, not every second", async () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ac-idle-walks-")));
+test("idle guard looks through the watched tree at the start and then every 30 s", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ac-idle-looks-")));
   const watched = path.join(dir, "watched");
   const looksFile = path.join(dir, "looks");
   fs.mkdirSync(watched);
   fs.writeFileSync(path.join(watched, "a.txt"), "a");
   const preload = path.join(dir, "count-looks.mjs");
+  // The guard's clock runs 12 times too fast, so its ticks are 12 s apart: it looks
+  // at the first (12 s) and the fourth (48 s), and the worker is gone before the seventh.
   fs.writeFileSync(
     preload,
     `
       import fs from 'node:fs';
+      const { now } = Date;
+      const start = now();
+      Date.now = () => start + (now() - start) * 12;
+      fs.watch = () => ({ on() {}, close() {} });
       const { lstatSync } = fs;
       fs.lstatSync = function countedLstatSync(p, ...args) {
         if (String(p) === ${JSON.stringify(path.join(watched, "a.txt"))}) fs.appendFileSync(${JSON.stringify(looksFile)}, 'x');
@@ -120,14 +126,14 @@ test("idle guard looks through the watched tree once at the start, not every sec
   );
   const guard = spawn(
     process.execPath,
-    [`--import=${preload}`, IDLE_GUARD, "--idle", "60000", "--timeout", "60000", "--watch", watched, "--",
-      process.execPath, "-e", "setTimeout(() => {}, 4500)"],
+    [`--import=${preload}`, IDLE_GUARD, "--idle", "600000", "--timeout", "600000", "--watch", watched, "--",
+      process.execPath, "-e", "setTimeout(() => {}, 5500)"],
     { stdio: "ignore" }
   );
   const code = await new Promise((resolve) => guard.once("exit", resolve));
 
   assert.equal(code, 0);
-  assert.equal(fs.readFileSync(looksFile, "utf8").length, 1, "a 4.5 s run is one look");
+  assert.equal(fs.readFileSync(looksFile, "utf8").length, 2, "about 66 s on the guard's clock is two looks");
 });
 
 // Between two looks fs.watch is the only one watching, and it can miss a change or

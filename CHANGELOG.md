@@ -14,7 +14,8 @@
   died with "Cannot read properties of null (reading 'status')". It now throws the
   real error (for example `unknown worker "x"`, or a `defaults` entry that points at
   an unknown instance). When another worker runs instead, the result's `note` names
-  the error. Which worker runs is unchanged.
+  the error, and `review-followup` prints that note as the other commands do. Which
+  worker runs is unchanged.
 
 ## 0.15.1 - 2026-12-15
 
