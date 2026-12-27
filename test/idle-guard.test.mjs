@@ -97,3 +97,63 @@ test("idle guard exits after cancellation even when an escaped descendant holds 
 
   assert.equal(didExit, true, "guard must not wait forever for pipes held by an escaped descendant");
 });
+
+// Reading the whole watched tree is the expensive part of the guard: on a large
+// checkout one look every second cost about a quarter of a core per review.
+test("idle guard looks through the watched tree once at the start, not every second", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ac-idle-walks-")));
+  const watched = path.join(dir, "watched");
+  const looksFile = path.join(dir, "looks");
+  fs.mkdirSync(watched);
+  fs.writeFileSync(path.join(watched, "a.txt"), "a");
+  const preload = path.join(dir, "count-looks.mjs");
+  fs.writeFileSync(
+    preload,
+    `
+      import fs from 'node:fs';
+      const { lstatSync } = fs;
+      fs.lstatSync = function countedLstatSync(p, ...args) {
+        if (String(p) === ${JSON.stringify(path.join(watched, "a.txt"))}) fs.appendFileSync(${JSON.stringify(looksFile)}, 'x');
+        return lstatSync.call(this, p, ...args);
+      };
+    `
+  );
+  const guard = spawn(
+    process.execPath,
+    [`--import=${preload}`, IDLE_GUARD, "--idle", "60000", "--timeout", "60000", "--watch", watched, "--",
+      process.execPath, "-e", "setTimeout(() => {}, 4500)"],
+    { stdio: "ignore" }
+  );
+  const code = await new Promise((resolve) => guard.once("exit", resolve));
+
+  assert.equal(code, 0);
+  assert.equal(fs.readFileSync(looksFile, "utf8").length, 1, "a 4.5 s run is one look");
+});
+
+// Between two looks fs.watch is the only one watching, and it can miss a change or
+// be unavailable. A quiet worker that did write must not be taken for frozen.
+test("idle guard looks once more before it calls a quiet worker frozen", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ac-idle-last-look-")));
+  const nested = path.join(dir, "watched", "nested");
+  fs.mkdirSync(nested, { recursive: true });
+  fs.writeFileSync(path.join(nested, "a.txt"), "a");
+  const preload = path.join(dir, "no-watch.mjs");
+  fs.writeFileSync(
+    preload,
+    "import fs from 'node:fs'; fs.watch = () => { throw new Error('watch unavailable'); };\n"
+  );
+  const childCode = `
+    const fs = require('node:fs');
+    setTimeout(() => fs.writeFileSync(${JSON.stringify(path.join(nested, "a.txt"))}, 'b'), 2000);
+    setTimeout(() => {}, 8000);
+  `;
+  const guard = spawn(
+    process.execPath,
+    [`--import=${preload}`, IDLE_GUARD, "--idle", "5000", "--timeout", "60000", "--watch", path.join(dir, "watched"), "--",
+      process.execPath, "-e", childCode],
+    { stdio: "ignore" }
+  );
+  const code = await new Promise((resolve) => guard.once("exit", resolve));
+
+  assert.equal(code, 0, "the worker wrote a file 2 s in, so 5 s of silence is not a freeze");
+});

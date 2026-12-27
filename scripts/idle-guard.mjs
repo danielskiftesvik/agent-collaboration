@@ -134,8 +134,13 @@ const killTree = (sig) => {
   }
 };
 
-const timer = setInterval(() => {
-  const now = Date.now();
+// Looking through a large checkout costs real processor time, and fs.watch reports
+// most changes by itself, so the look is a slow net under it. What fs.watch missed
+// since the last look is caught by one more look before a worker is called frozen.
+const LOOK_EVERY_MS = 30000;
+let lastLook = 0;
+const lookForFileActivity = () => {
+  lastLook = Date.now();
   for (const [dir, prev] of watchMtimes) {
     try {
       const mtime = treeMtimeMs(dir);
@@ -147,7 +152,13 @@ const timer = setInterval(() => {
       // best-effort only
     }
   }
-  if (idleMs > 0 && now - last > idleMs) {
+};
+
+const timer = setInterval(() => {
+  const now = Date.now();
+  const idle = () => idleMs > 0 && now - last > idleMs;
+  if (idle() || now - lastLook >= LOOK_EVERY_MS) lookForFileActivity();
+  if (idle()) {
     reason = "idle";
   } else if (hardMs > 0 && now - start > hardMs) {
     reason = "hard";

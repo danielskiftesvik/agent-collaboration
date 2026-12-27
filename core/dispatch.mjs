@@ -1542,12 +1542,14 @@ export function runWithFallback(cwd, opts) {
   // Dedupe by resolved harness so codex-business does not fall back to bare codex.
   const candidates = [];
   const seenHarness = new Set();
+  let workerError = null; // why the requested worker could not be looked up
   const pushCandidate = (name) => {
     if (!name || candidates.includes(name)) return;
     let ref;
     try {
       ref = resolveWorkerRef(name, { workspace: cwd });
-    } catch {
+    } catch (e) {
+      if (name === worker) workerError = e;
       return;
     }
     if (seenHarness.has(ref.harness)) return;
@@ -1586,6 +1588,18 @@ export function runWithFallback(cwd, opts) {
     }
   }
 
+  if (!candidates.length) {
+    throw workerError ?? new Error("no worker was requested and no worker-ready harness is available");
+  }
+  const withWorkerError = (res) => {
+    if (workerError) {
+      res.note =
+        `Requested worker "${worker}" could not be looked up (${workerError.message}); ${res.worker} ran instead.` +
+        (res.note ? " " + res.note : "");
+    }
+    return res;
+  };
+
   const fellBackFrom = [];
   let last = null;
   for (const w of candidates) {
@@ -1600,7 +1614,7 @@ export function runWithFallback(cwd, opts) {
             .map((f) => `${f.worker} (${f.failureKind}${f.resetAt ? `, resets ${f.resetAt}` : ""})`)
             .join(", ")} was unavailable.`;
       }
-      return res;
+      return withWorkerError(res);
     }
     fellBackFrom.push({ worker: w, failureKind: res.failureKind, resetAt: res.resetAt });
   }
@@ -1617,7 +1631,7 @@ export function runWithFallback(cwd, opts) {
         .join("; ") +
       ". Surface this to the user — do not silently complete the task single-party.";
   }
-  return last;
+  return withWorkerError(last);
 }
 
 // ---- async background execution (brokerless convergence to the reference's model) ----
