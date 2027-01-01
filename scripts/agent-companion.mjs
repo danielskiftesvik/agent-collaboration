@@ -364,7 +364,9 @@ switch (subcommand) {
       followupOf: priorId,
       fallbackKinds: options["no-fallback"] ? new Set() : resolveFallbackKinds()
     });
-    out(res, options, `${res.status} — focused follow-up to ${priorId} — ${res.worker} — ${res.jobId}\nartifacts: ${res.artifactDir}`);
+    out(res, options,
+      `${res.status} — focused follow-up to ${priorId} — ${res.worker} — ${res.jobId}\nartifacts: ${res.artifactDir}` +
+        (res.note ? `\n${res.note}` : ""));
     if (res.status !== "completed") process.exitCode = 2;
     break;
   }

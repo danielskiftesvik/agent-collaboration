@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.2 - 2026-12-27
+
+- **The idle guard no longer reads the whole watched tree every second.** On a large
+  checkout that look cost about a quarter of a processor core for each running
+  worker. It now looks once at the start and then every 30 seconds, as a slow net
+  under `fs.watch`; the check of the idle and hard limits still runs every second.
+  Right before it calls a worker frozen it looks once more, so a quiet worker that
+  wrote a file `fs.watch` missed is not killed. With `fs.watch` missing a change, a
+  frozen worker can be noticed up to 30 seconds later than before.
+- **A worker name that cannot be looked up now says why.** `runWithFallback` dropped
+  the lookup error: with no other worker to run it returned `null`, and the caller
+  died with "Cannot read properties of null (reading 'status')". It now throws the
+  real error (for example `unknown worker "x"`, or a `defaults` entry that points at
+  an unknown instance). When another worker runs instead, the result's `note` names
+  the error, and `review-followup` prints that note as the other commands do. Which
+  worker runs is unchanged.
+
 ## 0.15.1 - 2026-12-15
 
 - **Roundtable: OpenCode takes part in both modes.** The orchestrated driver

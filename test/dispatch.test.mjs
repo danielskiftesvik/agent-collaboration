@@ -2607,6 +2607,46 @@ test("auth DOES fall back when the policy opts in (fallbackKinds includes auth)"
   delete process.env.AGENT_COLLAB_CLAUDE_BIN;
 });
 
+test("runWithFallback says why the requested worker could not be looked up", () => {
+  isolateStateRoot();
+  const repo = makeRepo();
+
+  assert.throws(
+    () => runWithFallback(repo, {
+      driver: "claude", worker: "codex-busines", role: "worker", brief: "x",
+      fallbackKinds: new Set(), maxAttempts: 1
+    }),
+    /unknown worker "codex-busines"/
+  );
+});
+
+test("runWithFallback says so when there is no worker to run at all", () => {
+  isolateStateRoot();
+  const repo = makeRepo();
+
+  assert.throws(
+    () => runWithFallback(repo, { driver: "claude", role: "worker", brief: "x", available: [], maxAttempts: 1 }),
+    /no worker-ready harness/
+  );
+});
+
+test("runWithFallback names the lookup error when another worker runs instead", () => {
+  isolateStateRoot();
+  const repo = makeRepo();
+  process.env.AGENT_COLLAB_CLAUDE_BIN = stubBin(CLAUDE_SUCCESS_STUB);
+
+  const res = runWithFallback(repo, {
+    driver: "codex", worker: "codex-busines", role: "worker", brief: "x",
+    available: ["claude"], maxAttempts: 1
+  });
+
+  assert.equal(res.status, "completed");
+  assert.equal(res.worker, "claude");
+  assert.match(res.note ?? "", /unknown worker "codex-busines"/);
+
+  delete process.env.AGENT_COLLAB_CLAUDE_BIN;
+});
+
 test("runWithFallback does NOT fall back on an ordinary (non-limit) failure", () => {
   isolateStateRoot();
   const repo = makeRepo();

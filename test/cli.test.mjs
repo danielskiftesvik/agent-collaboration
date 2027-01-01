@@ -610,6 +610,35 @@ test("review-followup ties a focused review job to the prior review", () => {
   assert.equal(getJob(repo, response.jobId).followupOf, "prior-review");
 });
 
+test("review-followup says why another worker did the follow-up", () => {
+  const dataDir = isolateStateRoot();
+  const repo = makeRepo();
+  const artifactDir = path.join(dataDir, "artifacts", "prior-review");
+  fs.mkdirSync(path.join(artifactDir, "outputs"), { recursive: true });
+  fs.writeFileSync(
+    path.join(artifactDir, "outputs", "removed-alias.json"),
+    JSON.stringify({ verdict: "needs-attention", summary: "one bug", findings: [] })
+  );
+  appendJob(repo, {
+    id: "prior-review", worker: "removed-alias", role: "reviewer", driver: "codex",
+    status: "completed", resultValid: true, artifactDir
+  });
+  const env = { AGENT_COLLAB_DATA: dataDir };
+  // Only the stub may answer; codex is the driver, so it is never a fallback.
+  for (const name of ["CLAUDE", "CURSOR", "DSH", "GROK", "OPENCODE", "QWEN"]) env[`AGENT_COLLAB_${name}_BIN`] = "/nonexistent";
+  env.AGENT_COLLAB_AGY_BIN = stubBin(
+    `process.stdout.write('\`\`\`json\\n' + JSON.stringify({verdict:'approve',summary:'fixed',findings:[],next_steps:[]}) + '\\n\`\`\`')`
+  );
+
+  const result = cli([
+    "review-followup", "--job", "prior-review", "--driver", "codex", "--surface", "head", "Verify the focused fix."
+  ], { cwd: repo, env });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /follow-up to prior-review — agy/);
+  assert.match(result.stdout, /unknown worker "removed-alias"/);
+});
+
 test("review-followup rejects a prior review that did not complete", () => {
   const dataDir = isolateStateRoot();
   const repo = makeRepo();
